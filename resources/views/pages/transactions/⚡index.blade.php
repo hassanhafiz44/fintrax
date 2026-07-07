@@ -25,9 +25,50 @@ new #[Title('Transactions')] class extends Component {
 
     public string $date_to = '';
 
+    #[Url]
+    public string $sortBy = 'transacted_at';
+
+    #[Url]
+    public string $sortDirection = 'desc';
+
     public int $deletingId = 0;
 
     public bool $confirmingDelete = false;
+
+    /** @var list<string> */
+    private const SORTABLE_COLUMNS = ['note', 'account', 'transacted_at', 'amount'];
+
+    public function mount(): void
+    {
+        if (! $this->isSortableColumn($this->sortBy)) {
+            $this->sortBy = 'transacted_at';
+        }
+
+        if (! in_array($this->sortDirection, ['asc', 'desc'], true)) {
+            $this->sortDirection = 'desc';
+        }
+    }
+
+    private function isSortableColumn(string $column): bool
+    {
+        return in_array($column, self::SORTABLE_COLUMNS, true);
+    }
+
+    public function sortByColumn(string $column): void
+    {
+        if (! $this->isSortableColumn($column)) {
+            return;
+        }
+
+        if ($this->sortBy === $column) {
+            $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sortBy = $column;
+            $this->sortDirection = 'asc';
+        }
+
+        $this->resetPage();
+    }
 
     public function updated($name): void
     {
@@ -62,7 +103,14 @@ new #[Title('Transactions')] class extends Component {
             ->when($this->category_id, fn ($q) => $q->where('category_id', $this->category_id))
             ->when($this->date_from, fn ($q) => $q->where('transacted_at', '>=', $this->date_from))
             ->when($this->date_to, fn ($q) => $q->where('transacted_at', '<=', $this->date_to))
-            ->orderByDesc('transacted_at')
+            ->when(
+                $this->sortBy === 'account',
+                fn ($q) => $q->join('accounts', 'accounts.id', '=', 'transactions.account_id')
+                    ->orderBy('accounts.name', $this->sortDirection)
+                    ->select('transactions.*'),
+                fn ($q) => $q->orderBy($this->sortBy, $this->sortDirection)
+            )
+            ->orderBy('transactions.id', $this->sortDirection)
             ->paginate(15);
     }
 
@@ -132,10 +180,31 @@ new #[Title('Transactions')] class extends Component {
 
     <flux:table :paginate="$this->transactions">
         <flux:table.columns>
-            <flux:table.column>{{ __('Description') }}</flux:table.column>
-            <flux:table.column>{{ __('Account') }}</flux:table.column>
-            <flux:table.column>{{ __('Date') }}</flux:table.column>
-            <flux:table.column align="end">{{ __('Amount') }}</flux:table.column>
+            <flux:table.column
+                sortable
+                :sorted="$sortBy === 'note'"
+                :direction="$sortDirection"
+                wire:click="sortByColumn('note')"
+            >{{ __('Description') }}</flux:table.column>
+            <flux:table.column
+                sortable
+                :sorted="$sortBy === 'account'"
+                :direction="$sortDirection"
+                wire:click="sortByColumn('account')"
+            >{{ __('Account') }}</flux:table.column>
+            <flux:table.column
+                sortable
+                :sorted="$sortBy === 'transacted_at'"
+                :direction="$sortDirection"
+                wire:click="sortByColumn('transacted_at')"
+            >{{ __('Date') }}</flux:table.column>
+            <flux:table.column
+                align="end"
+                sortable
+                :sorted="$sortBy === 'amount'"
+                :direction="$sortDirection"
+                wire:click="sortByColumn('amount')"
+            >{{ __('Amount') }}</flux:table.column>
             <flux:table.column></flux:table.column>
         </flux:table.columns>
 
