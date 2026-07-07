@@ -24,7 +24,7 @@ new #[Title('Loans')] class extends Component {
     public function loans(): LengthAwarePaginator
     {
         return auth()->user()->loans()
-            ->with(['payments', 'dateExtensions'])
+            ->with(['payments'])
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->orderByRaw('due_date IS NULL')
             ->orderBy('due_date')
@@ -64,7 +64,13 @@ new #[Title('Loans')] class extends Component {
     }
 }; ?>
 
-<div class="space-y-4">
+<div
+    class="space-y-4 transition-[padding] duration-200 ease-out"
+    x-data="{ detailOpen: false }"
+    x-on:loan-detail-opened.window="detailOpen = true"
+    x-on:loan-detail-closed.window="detailOpen = false"
+    x-bind:class="detailOpen && 'lg:pr-[34rem]'"
+>
     <div class="flex items-center justify-between">
         <flux:heading size="xl" level="1">{{ __('Loans') }}</flux:heading>
 
@@ -83,7 +89,8 @@ new #[Title('Loans')] class extends Component {
         @forelse ($this->loans as $loan)
             <flux:card
                 wire:key="loan-{{ $loan->id }}"
-                class="space-y-3 {{ $loan->isOverdue() ? 'border-orange-300 bg-orange-50 dark:border-orange-700 dark:bg-orange-950/30' : '' }}"
+                class="space-y-3 cursor-pointer {{ $loan->isOverdue() ? 'border-orange-300 bg-orange-50 dark:border-orange-700 dark:bg-orange-950/30' : '' }}"
+                wire:click="$dispatch('open-loan-detail', { loanId: {{ $loan->id }} })"
             >
                 <div class="flex items-center justify-between">
                     <flux:text class="font-medium">{{ $loan->contact_name }}</flux:text>
@@ -95,30 +102,31 @@ new #[Title('Loans')] class extends Component {
                 <flux:heading size="lg">{{ number_format($loan->remaining, 2) }}</flux:heading>
                 <flux:text class="text-xs">{{ __('of :amount', ['amount' => number_format($loan->amount, 2)]) }}</flux:text>
 
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between">
+                        <flux:text class="text-xs">{{ __('Paid') }}</flux:text>
+                        <flux:text class="text-xs font-medium">{{ $loan->progressPercent }}%</flux:text>
+                    </div>
+                    <flux:progress :value="$loan->progressPercent" />
+                </div>
+
+                @php($lastPayment = $loan->lastPayment())
+                @if ($lastPayment)
+                    <flux:text class="text-xs">
+                        {{ __('Last: :amount on :date', [
+                            'amount' => number_format($lastPayment->amount, 2),
+                            'date' => $lastPayment->paid_at->format('d M Y'),
+                        ]) }}
+                    </flux:text>
+                @endif
+
                 @if ($loan->due_date)
                     <flux:badge size="sm" :color="$loan->isOverdue() ? 'orange' : ($loan->status === 'settled' ? 'green' : 'yellow')">
                         {{ $loan->status === 'settled' ? __('Settled') : ($loan->isOverdue() ? __('Overdue') : __('Due :date', ['date' => $loan->due_date->format('d M Y')])) }}
                     </flux:badge>
                 @endif
 
-                @if ($loan->dateExtensions->isNotEmpty())
-                    <div class="space-y-1">
-                        @foreach ($loan->dateExtensions as $extension)
-                            <flux:text class="text-xs" wire:key="extension-{{ $extension->id }}">
-                                {{ $extension->previous_due_date?->format('d M') ?? __('No date') }}
-                                →
-                                {{ $extension->new_due_date->format('d M Y') }}
-                                @if ($extension->reason)
-                                    — "{{ $extension->reason }}"
-                                @else
-                                    ({{ __('no reason given') }})
-                                @endif
-                            </flux:text>
-                        @endforeach
-                    </div>
-                @endif
-
-                <div class="flex gap-2">
+                <div class="flex flex-wrap gap-2" wire:click.stop>
                     @if ($loan->status === 'active')
                         <flux:button size="sm" variant="primary" wire:click="$dispatch('open-loan-payment-form', { loanId: {{ $loan->id }} })">
                             {{ __('Log payment') }}
@@ -141,6 +149,8 @@ new #[Title('Loans')] class extends Component {
     <flux:pagination :paginator="$this->loans" />
 
     <livewire:pages::loans.form />
+
+    <livewire:pages::loans.detail />
 
     <flux:modal name="confirm-loan-delete" wire:model.self="confirmingDelete" class="max-w-md">
         <div class="space-y-6">
