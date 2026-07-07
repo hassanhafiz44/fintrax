@@ -64,6 +64,44 @@ test('deleting a loan cascades to its payments and date extensions', function ()
     expect(LoanDateExtension::find($extension->id))->toBeNull();
 });
 
+test('a card shows the progress percent and last payment', function () {
+    $user = User::factory()->create();
+    $loan = Loan::factory()->for($user)->create([
+        'contact_name' => 'Progress Piya',
+        'amount' => 1000,
+        'remaining' => 1000,
+        'status' => 'active',
+    ]);
+    // The LoanPaymentObserver decrements remaining to 700, leaving 30% paid.
+    LoanPayment::factory()->for($loan)->create(['amount' => 300, 'paid_at' => '2026-05-12']);
+
+    Livewire::actingAs($user)
+        ->test('pages::loans.index')
+        ->assertSee('30%')          // 300 of 1000 paid
+        ->assertSee('300.00')       // last payment amount
+        ->assertSee('12 May 2026'); // last payment date
+});
+
+test('a card hides the last payment line when there are no payments', function () {
+    $user = User::factory()->create();
+    Loan::factory()->for($user)->create(['contact_name' => 'Fresh Faisal', 'status' => 'active']);
+
+    Livewire::actingAs($user)
+        ->test('pages::loans.index')
+        ->assertSee('Fresh Faisal')
+        ->assertDontSee('Last:');
+});
+
+test('date extensions no longer render on the card', function () {
+    $user = User::factory()->create();
+    $loan = Loan::factory()->for($user)->create(['status' => 'active']);
+    LoanDateExtension::factory()->for($loan)->create(['reason' => 'Card should not show this']);
+
+    Livewire::actingAs($user)
+        ->test('pages::loans.index')
+        ->assertDontSee('Card should not show this');
+});
+
 test('cannot delete another users loan', function () {
     $owner = User::factory()->create();
     $intruder = User::factory()->create();
