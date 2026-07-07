@@ -142,6 +142,32 @@ test('invalid sortBy query param falls back to default', function () {
         ->test('pages::transactions.index');
 
     expect($component->get('sortBy'))->toBe('transacted_at');
+    expect($component->get('sortDirection'))->toBe('desc');
+    expect($component->instance()->transactions)->not->toBeNull();
+});
+
+test('sorting ties break deterministically by transaction id', function () {
+    $user = User::factory()->create();
+    $account = Account::factory()->for($user)->create();
+    $first = Transaction::factory()->for($user)->for($account)->create([
+        'amount' => 500,
+        'transacted_at' => '2026-06-01',
+    ]);
+    $second = Transaction::factory()->for($user)->for($account)->create([
+        'amount' => 500,
+        'transacted_at' => '2026-06-01',
+    ]);
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::transactions.index')
+        ->call('sortByColumn', 'amount');
+
+    expect($component->get('sortBy'))->toBe('amount');
+    expect($component->get('sortDirection'))->toBe('asc');
+
+    $ids = $component->instance()->transactions->pluck('id')->all();
+
+    expect($ids)->toBe([$first->id, $second->id]);
 });
 
 test('deleting an expense transaction reverses the account balance', function () {
