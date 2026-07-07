@@ -76,6 +76,100 @@ test('date range filter narrows results', function () {
         ->assertDontSee('Out of range');
 });
 
+test('defaults to newest transaction first', function () {
+    $user = User::factory()->create();
+    $account = Account::factory()->for($user)->create();
+    Transaction::factory()->for($user)->for($account)->create(['note' => 'Older', 'transacted_at' => '2026-01-01']);
+    Transaction::factory()->for($user)->for($account)->create(['note' => 'Newer', 'transacted_at' => '2026-06-01']);
+
+    $component = Livewire::actingAs($user)->test('pages::transactions.index');
+
+    expect($component->get('sortBy'))->toBe('transacted_at');
+    expect($component->get('sortDirection'))->toBe('desc');
+    expect($component->instance()->transactions->first()->note)->toBe('Newer');
+});
+
+test('sorting by amount ascending orders smallest first', function () {
+    $user = User::factory()->create();
+    $account = Account::factory()->for($user)->create();
+    Transaction::factory()->for($user)->for($account)->create(['note' => 'Big', 'amount' => 500]);
+    Transaction::factory()->for($user)->for($account)->create(['note' => 'Small', 'amount' => 50]);
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::transactions.index')
+        ->call('sortByColumn', 'amount');
+
+    expect($component->get('sortBy'))->toBe('amount');
+    expect($component->get('sortDirection'))->toBe('asc');
+    expect($component->instance()->transactions->first()->note)->toBe('Small');
+});
+
+test('clicking the same column again reverses direction', function () {
+    $user = User::factory()->create();
+    $account = Account::factory()->for($user)->create();
+    Transaction::factory()->for($user)->for($account)->create(['amount' => 500]);
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::transactions.index')
+        ->call('sortByColumn', 'amount')
+        ->call('sortByColumn', 'amount');
+
+    expect($component->get('sortBy'))->toBe('amount');
+    expect($component->get('sortDirection'))->toBe('desc');
+});
+
+test('sorting by account orders by account name not id', function () {
+    $user = User::factory()->create();
+    $zebra = Account::factory()->for($user)->create(['name' => 'Zebra Bank']);
+    $alpha = Account::factory()->for($user)->create(['name' => 'Alpha Bank']);
+    Transaction::factory()->for($user)->for($zebra)->create(['note' => 'From Zebra']);
+    Transaction::factory()->for($user)->for($alpha)->create(['note' => 'From Alpha']);
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::transactions.index')
+        ->call('sortByColumn', 'account');
+
+    expect($component->instance()->transactions->first()->note)->toBe('From Alpha');
+});
+
+test('invalid sortBy query param falls back to default', function () {
+    $user = User::factory()->create();
+    $account = Account::factory()->for($user)->create();
+    Transaction::factory()->for($user)->for($account)->create();
+
+    $component = Livewire::actingAs($user)
+        ->withQueryParams(['sortBy' => 'id; DROP TABLE users'])
+        ->test('pages::transactions.index');
+
+    expect($component->get('sortBy'))->toBe('transacted_at');
+    expect($component->get('sortDirection'))->toBe('desc');
+    expect($component->instance()->transactions)->not->toBeNull();
+});
+
+test('sorting ties break deterministically by transaction id', function () {
+    $user = User::factory()->create();
+    $account = Account::factory()->for($user)->create();
+    $first = Transaction::factory()->for($user)->for($account)->create([
+        'amount' => 500,
+        'transacted_at' => '2026-06-01',
+    ]);
+    $second = Transaction::factory()->for($user)->for($account)->create([
+        'amount' => 500,
+        'transacted_at' => '2026-06-01',
+    ]);
+
+    $component = Livewire::actingAs($user)
+        ->test('pages::transactions.index')
+        ->call('sortByColumn', 'amount');
+
+    expect($component->get('sortBy'))->toBe('amount');
+    expect($component->get('sortDirection'))->toBe('asc');
+
+    $ids = $component->instance()->transactions->pluck('id')->all();
+
+    expect($ids)->toBe([$first->id, $second->id]);
+});
+
 test('deleting an expense transaction reverses the account balance', function () {
     $user = User::factory()->create();
     $account = Account::factory()->for($user)->create(['balance' => 1000]);
