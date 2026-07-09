@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Auth\TwoFactorChallengeController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
@@ -12,6 +13,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('throttle:5,1')->name('register');
         Route::post('login', [LoginController::class, 'store'])
             ->middleware('throttle:5,1')->name('login');
+
+        Route::post('two-factor', [TwoFactorChallengeController::class, 'store'])
+            ->middleware(['auth:sanctum', 'ability:two-factor-challenge', 'throttle:5,1'])
+            ->name('two-factor');
 
         Route::middleware(['auth:sanctum', 'ability:access-api'])->group(function () {
             Route::get('me', MeController::class)->name('me');
