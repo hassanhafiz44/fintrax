@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Loans\SaveLoan;
 use App\Models\Account;
 use App\Models\LoanDateExtension;
 use Flux\Flux;
@@ -100,32 +101,14 @@ new class extends Component {
             $this->authorize('update', auth()->user()->accounts()->findOrFail($validated['account_id']));
         }
 
+        $existing = null;
+
         if ($this->loanId) {
-            $loan = auth()->user()->loans()->findOrFail($this->loanId);
-            $this->authorize('update', $loan);
-
-            $loan->update([
-                'contact_name' => $validated['contact_name'],
-                'direction' => $validated['direction'],
-                'amount' => $validated['amount'],
-                'loaned_at' => $validated['loaned_at'],
-                'due_date' => $validated['due_date'] ?: null,
-                'note' => $validated['note'],
-                'account_id' => $validated['account_id'] ?: null,
-            ]);
-
-            // Keep remaining in sync with a manually-edited amount, preserving payments already made.
-            $alreadyPaid = $loan->amount - $loan->remaining;
-            $loan->update(['remaining' => max(0, $validated['amount'] - $alreadyPaid)]);
-        } else {
-            auth()->user()->loans()->create([
-                ...$validated,
-                'due_date' => $validated['due_date'] ?: null,
-                'account_id' => $validated['account_id'] ?: null,
-                'remaining' => $validated['amount'],
-                'status' => 'active',
-            ]);
+            $existing = auth()->user()->loans()->findOrFail($this->loanId);
+            $this->authorize('update', $existing);
         }
+
+        app(SaveLoan::class)->handle(auth()->user(), $validated, $existing);
 
         $this->showLoanModal = false;
         $this->dispatch('loan-saved');
