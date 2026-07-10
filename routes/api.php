@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
+use App\Http\Controllers\Api\V1\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\TwoFactorChallengeController;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +15,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('throttle:5,1')->name('register');
         Route::post('login', [LoginController::class, 'store'])
             ->middleware('throttle:5,1')->name('login');
+        Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
+            ->middleware('throttle:5,1')->name('forgot-password');
 
         Route::post('two-factor', [TwoFactorChallengeController::class, 'store'])
             ->middleware(['auth:sanctum', 'ability:two-factor-challenge', 'throttle:5,1'])
@@ -21,6 +25,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::middleware(['auth:sanctum', 'ability:access-api'])->group(function () {
             Route::get('me', MeController::class)->name('me');
             Route::post('logout', LogoutController::class)->name('logout');
+            Route::post('verification/resend', [EmailVerificationNotificationController::class, 'store'])
+                ->middleware('throttle:5,1')->name('verification.resend');
         });
     });
     // Resource routes added in Tasks 6-12.
