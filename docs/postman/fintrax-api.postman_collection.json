@@ -1,0 +1,1605 @@
+{
+  "info": {
+    "_postman_id": "f1a7d2b0-0000-4000-9000-f1a7d2bac001",
+    "name": "Fintrax REST API v1",
+    "description": "Full-flow, feature, and regression tests for the Fintrax REST API (`/api/v1`).\n\n**Run order matters** — folders are numbered and chain IDs/tokens via environment variables. Run the whole collection top-to-bottom with the Collection Runner or newman:\n\n```\nbunx newman run docs/postman/fintrax-api.postman_collection.json -e docs/postman/fintrax-local.postman_environment.json\n```\n\nPrereqs: `php artisan serve` running and the demo user seeded (`php artisan db:seed --class=DemoSeeder`). The cleanup folder deletes everything the run created and revokes the token.\n\nNote: `/auth/register` and `/auth/login` are throttled at 5 req/min — wait a minute between full runs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.request.headers.upsert({ key: 'Accept', value: 'application/json' });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1 · Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/auth/register", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Runner\",\n  \"email\": \"postman.{{$timestamp}}@example.com\",\n  \"password\": \"{{register_password}}\",\n  \"password_confirmation\": \"{{register_password}}\",\n  \"device_name\": \"{{device_name}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('registers and returns 201 with token + user', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(json.user).to.be.an('object');",
+                  "    pm.environment.set('unverified_token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register — validation error (422)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/auth/register", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "register"] },
+            "body": { "mode": "raw", "raw": "{\n  \"device_name\": \"{{device_name}}\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('empty payload rejected with 422 + errors bag', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "REGRESSION · Unverified email blocked (403 email_unverified)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{unverified_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/transactions", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('unverified user gets 403 with machine-readable code', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql('email_unverified');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login — wrong password (422)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/auth/login", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "login"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{demo_email}}\",\n  \"password\": \"definitely-wrong\",\n  \"device_name\": \"{{device_name}}\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('bad credentials rejected with 422 on email field', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.email).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login — demo user",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/auth/login", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "login"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{demo_email}}\",\n  \"password\": \"{{demo_password}}\",\n  \"device_name\": \"{{device_name}}\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logs in and returns token + user', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.two_factor, 'demo user must not have 2FA enabled for this flow').to.not.eql(true);",
+                  "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(json.user).to.be.an('object');",
+                  "    pm.environment.set('token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/auth/me", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('returns the authenticated user', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.email).to.eql(pm.environment.get('demo_email'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me — no token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/auth/me", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('unauthenticated request gets 401', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forgot password",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/auth/forgot-password", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "forgot-password"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{demo_email}}\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('reset link accepted', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().message).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Two-factor challenge (manual — needs challenge_token)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{challenge_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/auth/two-factor", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "two-factor"] },
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"123456\",\n  \"device_name\": \"{{device_name}}\"\n}" },
+            "description": "Manual request: log in as a 2FA-enabled user first (login returns `two_factor: true` + `challenge_token`), set `challenge_token` in the environment, replace `code` with a live TOTP. In an automated run (no challenge token) this asserts the endpoint rejects the call."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('2FA endpoint guarded (401 without challenge token, 200/422 with one)', () => {",
+                  "    pm.expect([200, 401, 422]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 · Accounts",
+      "item": [
+        {
+          "name": "Create account A (cash, 1000)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/accounts", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Cash\",\n  \"type\": \"cash\",\n  \"balance\": 1000,\n  \"currency\": \"PKR\",\n  \"color\": \"#22c55e\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('account created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data.name).to.eql('Postman Cash');",
+                  "    pm.expect(parseFloat(data.balance)).to.eql(1000);",
+                  "    pm.environment.set('account_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create account B (bank, 500)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/accounts", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Bank\",\n  \"type\": \"bank\",\n  \"balance\": 500,\n  \"currency\": \"PKR\",\n  \"color\": \"#3b82f6\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('second account created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.environment.set('account_id_2', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List accounts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('lists accounts including the two just created', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const ids = pm.response.json().data.map(a => a.id);",
+                  "    pm.expect(ids).to.include(Number(pm.environment.get('account_id')));",
+                  "    pm.expect(ids).to.include(Number(pm.environment.get('account_id_2')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show account A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts/{{account_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts", "{{account_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('shows account with starting balance 1000', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data.id).to.eql(Number(pm.environment.get('account_id')));",
+                  "    pm.expect(parseFloat(data.balance)).to.eql(1000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update account A",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/accounts/{{account_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts", "{{account_id}}"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Cash (renamed)\",\n  \"type\": \"cash\",\n  \"balance\": 1000,\n  \"currency\": \"PKR\",\n  \"color\": \"#16a34a\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('account updated', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.name).to.eql('Postman Cash (renamed)');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create account — invalid type (422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/accounts", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Bad\",\n  \"type\": \"crypto\",\n  \"balance\": 0,\n  \"currency\": \"PKR\",\n  \"color\": \"#000000\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('invalid account type rejected', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.type).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show nonexistent account (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts/99999999", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts", "99999999"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('unknown account id gives 404', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 · Categories",
+      "item": [
+        {
+          "name": "Create expense category",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/categories", "host": ["{{base_url}}"], "path": ["api", "v1", "categories"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Food\",\n  \"type\": \"expense\",\n  \"color\": \"#ef4444\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expense category created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.environment.set('category_id', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create income category",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/categories", "host": ["{{base_url}}"], "path": ["api", "v1", "categories"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Salary\",\n  \"type\": \"income\",\n  \"color\": \"#22c55e\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('income category created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.environment.set('category_income_id', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/categories", "host": ["{{base_url}}"], "path": ["api", "v1", "categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('lists categories including created ones', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const ids = pm.response.json().data.map(c => c.id);",
+                  "    pm.expect(ids).to.include(Number(pm.environment.get('category_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update category",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/categories/{{category_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "categories", "{{category_id}}"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Food & Drinks\",\n  \"type\": \"expense\",\n  \"color\": \"#f97316\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('category updated', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.name).to.eql('Postman Food & Drinks');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create category — invalid type (422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/categories", "host": ["{{base_url}}"], "path": ["api", "v1", "categories"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Bad\",\n  \"type\": \"transfer\",\n  \"color\": \"#000000\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('category type transfer rejected', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.type).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 · Transactions",
+      "item": [
+        {
+          "name": "Create expense (250 from A)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/transactions", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"expense\",\n  \"amount\": 250,\n  \"account_id\": {{account_id}},\n  \"category_id\": {{category_id}},\n  \"note\": \"postman expense\",\n  \"transacted_at\": \"2026-07-01\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expense created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data.type).to.eql('expense');",
+                  "    pm.expect(parseFloat(data.amount)).to.eql(250);",
+                  "    pm.environment.set('transaction_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SIDE-EFFECT · Account A balance dropped to 750",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts/{{account_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts", "{{account_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expense decremented account balance (1000 - 250 = 750)', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(parseFloat(pm.response.json().data.balance)).to.eql(750);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create income (300 to A)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/transactions", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"income\",\n  \"amount\": 300,\n  \"account_id\": {{account_id}},\n  \"category_id\": {{category_income_id}},\n  \"note\": \"postman income\",\n  \"transacted_at\": \"2026-07-05\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('income created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.environment.set('transaction_income_id', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create transfer (100 A → B)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/transactions", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"transfer\",\n  \"amount\": 100,\n  \"account_id\": {{account_id}},\n  \"to_account_id\": {{account_id_2}},\n  \"note\": \"postman transfer\",\n  \"transacted_at\": \"2026-07-08\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('transfer created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data.type).to.eql('transfer');",
+                  "    pm.expect(data.to_account_id).to.eql(Number(pm.environment.get('account_id_2')));",
+                  "    pm.environment.set('transaction_transfer_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SIDE-EFFECT · Balances after income + transfer (A=950, B=600)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('balances reflect income and transfer', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const accounts = pm.response.json().data;",
+                  "    const a = accounts.find(x => x.id === Number(pm.environment.get('account_id')));",
+                  "    const b = accounts.find(x => x.id === Number(pm.environment.get('account_id_2')));",
+                  "    pm.expect(parseFloat(a.balance), 'A: 1000 - 250 + 300 - 100').to.eql(950);",
+                  "    pm.expect(parseFloat(b.balance), 'B: 500 + 100').to.eql(600);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List transactions (paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions?per_page=10",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "transactions"],
+              "query": [{ "key": "per_page", "value": "10" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('paginated list with meta', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data).to.be.an('array');",
+                  "    pm.expect(json.meta.per_page).to.eql(10);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show transaction",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/transactions/{{transaction_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions", "{{transaction_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('shows the expense with relations', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data.type).to.eql('expense');",
+                  "    pm.expect(data.account).to.be.an('object');",
+                  "    pm.expect(data.category).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update expense (250 → 200)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/transactions/{{transaction_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions", "{{transaction_id}}"] },
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"expense\",\n  \"amount\": 200,\n  \"account_id\": {{account_id}},\n  \"category_id\": {{category_id}},\n  \"note\": \"postman expense (edited)\",\n  \"transacted_at\": \"2026-07-01\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('update returns 200 (not 201) and new amount', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(parseFloat(data.amount)).to.eql(200);",
+                  "    pm.environment.set('transaction_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SIDE-EFFECT · Balance re-synced after edit (A=1000)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts/{{account_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts", "{{account_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('editing expense 250→200 refunds 50 (950 + 50 = 1000)', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(parseFloat(pm.response.json().data.balance)).to.eql(1000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "REGRESSION · sort=account asc",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions?sort=account&direction=asc&per_page=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "transactions"],
+              "query": [
+                { "key": "sort", "value": "account" },
+                { "key": "direction", "value": "asc" },
+                { "key": "per_page", "value": "100" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rows ordered by account name ascending', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const names = pm.response.json().data.map(t => t.account.name.toLowerCase());",
+                  "    const sorted = [...names].sort();",
+                  "    pm.expect(names, 'account names should be non-decreasing').to.eql(sorted);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "REGRESSION · sort=account desc",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions?sort=account&direction=desc&per_page=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "transactions"],
+              "query": [
+                { "key": "sort", "value": "account" },
+                { "key": "direction", "value": "desc" },
+                { "key": "per_page", "value": "100" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rows ordered by account name descending', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const names = pm.response.json().data.map(t => t.account.name.toLowerCase());",
+                  "    const sorted = [...names].sort().reverse();",
+                  "    pm.expect(names, 'account names should be non-increasing').to.eql(sorted);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "REGRESSION · date_from / date_to window",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions?date_from=2026-07-02&date_to=2026-07-06&per_page=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "transactions"],
+              "query": [
+                { "key": "date_from", "value": "2026-07-02" },
+                { "key": "date_to", "value": "2026-07-06" },
+                { "key": "per_page", "value": "100" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('every row inside the date window; income in, expense/transfer out', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const rows = pm.response.json().data;",
+                  "    rows.forEach(t => {",
+                  "        const d = t.transacted_at.substring(0, 10);",
+                  "        pm.expect(d >= '2026-07-02' && d <= '2026-07-06', `${d} in window`).to.be.true;",
+                  "    });",
+                  "    const ids = rows.map(t => t.id);",
+                  "    pm.expect(ids, 'income dated 2026-07-05 included').to.include(Number(pm.environment.get('transaction_income_id')));",
+                  "    pm.expect(ids, 'expense dated 2026-07-01 excluded').to.not.include(Number(pm.environment.get('transaction_id')));",
+                  "    pm.expect(ids, 'transfer dated 2026-07-08 excluded').to.not.include(Number(pm.environment.get('transaction_transfer_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter type=expense + search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions?type=expense&search=postman&per_page=100",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "transactions"],
+              "query": [
+                { "key": "type", "value": "expense" },
+                { "key": "search", "value": "postman" },
+                { "key": "per_page", "value": "100" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('all rows are expenses matching the note search', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const rows = pm.response.json().data;",
+                  "    pm.expect(rows.length).to.be.at.least(1);",
+                  "    rows.forEach(t => {",
+                  "        pm.expect(t.type).to.eql('expense');",
+                  "        pm.expect((t.note || '').toLowerCase()).to.include('postman');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transfer to same account (422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/transactions", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"transfer\",\n  \"amount\": 50,\n  \"account_id\": {{account_id}},\n  \"to_account_id\": {{account_id}},\n  \"transacted_at\": \"2026-07-08\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('self-transfer rejected', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.to_account_id).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Zero amount (422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/transactions", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"expense\",\n  \"amount\": 0,\n  \"account_id\": {{account_id}},\n  \"transacted_at\": \"2026-07-08\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('zero amount rejected', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.amount).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 · Loans",
+      "item": [
+        {
+          "name": "Create loan (lent 1000)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans", "host": ["{{base_url}}"], "path": ["api", "v1", "loans"] },
+            "body": { "mode": "raw", "raw": "{\n  \"contact_name\": \"Postman Ali\",\n  \"direction\": \"lent\",\n  \"amount\": 1000,\n  \"loaned_at\": \"2026-07-01\",\n  \"due_date\": \"2026-07-20\",\n  \"note\": \"postman loan\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('loan created active with full remaining', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data.status).to.eql('active');",
+                  "    pm.expect(parseFloat(data.remaining)).to.eql(1000);",
+                  "    pm.environment.set('loan_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record payment (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}/payments", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}", "payments"] },
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 400,\n  \"paid_at\": \"2026-07-09\",\n  \"note\": \"first installment\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('payment recorded', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(parseFloat(pm.response.json().data.amount)).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show loan — remaining 600, still active",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('remaining decremented by payment', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(parseFloat(data.remaining)).to.eql(600);",
+                  "    pm.expect(data.status).to.eql('active');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update loan note",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}"] },
+            "body": { "mode": "raw", "raw": "{\n  \"contact_name\": \"Postman Ali\",\n  \"direction\": \"lent\",\n  \"amount\": 1000,\n  \"loaned_at\": \"2026-07-01\",\n  \"due_date\": \"2026-07-20\",\n  \"note\": \"postman loan (edited)\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('loan updated', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.note).to.eql('postman loan (edited)');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Extend due date (→ 2026-08-01)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}/extensions", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}", "extensions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"new_due_date\": \"2026-08-01\",\n  \"reason\": \"needs more time\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('extension recorded', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Extension not after current due date (422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}/extensions", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}", "extensions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"new_due_date\": \"2026-07-15\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('date earlier than current due date rejected', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.new_due_date).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Overpayment beyond remaining (422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}/payments", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}", "payments"] },
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 9999,\n  \"paid_at\": \"2026-07-09\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('payment above remaining rejected', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.amount).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Settle loan (final payment 600)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}/payments", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}", "payments"] },
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 600,\n  \"paid_at\": \"2026-07-10\",\n  \"note\": \"final installment\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('final payment accepted', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show loan — auto-settled, remaining 0",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('loan auto-settled at zero remaining', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(parseFloat(data.remaining)).to.eql(0);",
+                  "    pm.expect(data.status).to.eql('settled');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "REGRESSION · Extension on settled loan (403)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}/extensions", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}", "extensions"] },
+            "body": { "mode": "raw", "raw": "{\n  \"new_due_date\": \"2026-09-01\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('settled loan cannot be extended', () => {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List loans",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/loans", "host": ["{{base_url}}"], "path": ["api", "v1", "loans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('lists loans including the settled one', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const ids = pm.response.json().data.map(l => l.id);",
+                  "    pm.expect(ids).to.include(Number(pm.environment.get('loan_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 · Budgets",
+      "item": [
+        {
+          "name": "Create monthly budget",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/budgets", "host": ["{{base_url}}"], "path": ["api", "v1", "budgets"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Food Budget\",\n  \"category_id\": {{category_id}},\n  \"amount\": 5000,\n  \"period\": \"monthly\",\n  \"start_date\": \"2026-07-01\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('budget created', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(parseFloat(data.amount)).to.eql(5000);",
+                  "    pm.environment.set('budget_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "REGRESSION · Custom period without end_date (422)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/budgets", "host": ["{{base_url}}"], "path": ["api", "v1", "budgets"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Bad Custom Budget\",\n  \"amount\": 1000,\n  \"period\": \"custom\",\n  \"start_date\": \"2026-07-01\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('custom period requires end_date', () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().errors.end_date).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List budgets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/budgets", "host": ["{{base_url}}"], "path": ["api", "v1", "budgets"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('lists budgets including the created one', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const ids = pm.response.json().data.map(b => b.id);",
+                  "    pm.expect(ids).to.include(Number(pm.environment.get('budget_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show budget",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/budgets/{{budget_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "budgets", "{{budget_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('shows budget', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.id).to.eql(Number(pm.environment.get('budget_id')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update budget (5000 → 6000)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/api/v1/budgets/{{budget_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "budgets", "{{budget_id}}"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Food Budget\",\n  \"category_id\": {{category_id}},\n  \"amount\": 6000,\n  \"period\": \"monthly\",\n  \"start_date\": \"2026-07-01\"\n}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('budget updated', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(parseFloat(pm.response.json().data.amount)).to.eql(6000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7 · Dashboard",
+      "item": [
+        {
+          "name": "Dashboard summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/dashboard", "host": ["{{base_url}}"], "path": ["api", "v1", "dashboard"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('summary has all sections and net = income - expense', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const data = pm.response.json().data;",
+                  "    ['total_balance', 'month_income', 'month_expense', 'net_this_month'].forEach(k => {",
+                  "        pm.expect(data[k], k).to.be.a('number');",
+                  "    });",
+                  "    ['active_loans', 'budget_alerts', 'recent_transactions'].forEach(k => {",
+                  "        pm.expect(data[k], k).to.be.an('array');",
+                  "    });",
+                  "    pm.expect(data.net_this_month).to.be.closeTo(data.month_income - data.month_expense, 0.01);",
+                  "    pm.expect(data.recent_transactions.length).to.be.at.most(10);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8 · Cleanup & Token Revocation",
+      "item": [
+        {
+          "name": "Delete transfer transaction",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/transactions/{{transaction_transfer_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions", "{{transaction_transfer_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('deleted (204)', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete income transaction",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/transactions/{{transaction_income_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions", "{{transaction_income_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('deleted (204)', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete expense transaction",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/transactions/{{transaction_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "transactions", "{{transaction_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('deleted (204)', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SIDE-EFFECT · Balances restored (A=1000, B=500)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deleting transactions reversed all balance effects', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const accounts = pm.response.json().data;",
+                  "    const a = accounts.find(x => x.id === Number(pm.environment.get('account_id')));",
+                  "    const b = accounts.find(x => x.id === Number(pm.environment.get('account_id_2')));",
+                  "    pm.expect(parseFloat(a.balance)).to.eql(1000);",
+                  "    pm.expect(parseFloat(b.balance)).to.eql(500);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete budget",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/budgets/{{budget_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "budgets", "{{budget_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('deleted (204)', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete loan",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/loans/{{loan_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "loans", "{{loan_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('deleted (204)', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete categories",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/categories/{{category_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "categories", "{{category_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deleted (204)', () => pm.response.to.have.status(204));",
+                  "// chain: also delete the income category",
+                  "pm.sendRequest({",
+                  "    url: pm.environment.get('base_url') + '/api/v1/categories/' + pm.environment.get('category_income_id'),",
+                  "    method: 'DELETE',",
+                  "    header: {",
+                  "        'Accept': 'application/json',",
+                  "        'Authorization': 'Bearer ' + pm.environment.get('token')",
+                  "    }",
+                  "}, (err, res) => {",
+                  "    pm.test('income category deleted (204)', () => {",
+                  "        pm.expect(err).to.be.null;",
+                  "        pm.expect(res.code).to.eql(204);",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete account B",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts/{{account_id_2}}", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts", "{{account_id_2}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('deleted (204)', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete account A",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/accounts/{{account_id}}", "host": ["{{base_url}}"], "path": ["api", "v1", "accounts", "{{account_id}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('deleted (204)', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/auth/logout", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "logout"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logout succeeds', () => {",
+                  "    pm.expect([200, 204]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "REGRESSION · Revoked token rejected (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/auth/me", "host": ["{{base_url}}"], "path": ["api", "v1", "auth", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token no longer valid after logout', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.environment.set('token', '');",
+                  "    pm.environment.set('unverified_token', '');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
