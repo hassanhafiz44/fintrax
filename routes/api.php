@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
@@ -7,6 +8,7 @@ use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\TwoFactorChallengeController;
+use App\Http\Middleware\EnsureApiEmailVerified;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
@@ -29,5 +31,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->middleware('throttle:5,1')->name('verification.resend');
         });
     });
-    // Resource routes added in Tasks 6-12.
+
+    Route::middleware(['auth:sanctum', 'ability:access-api', EnsureApiEmailVerified::class])->group(function () {
+        Route::apiResource('accounts', AccountController::class);
+    });
+    // Resource routes added in Tasks 7-12.
 });
