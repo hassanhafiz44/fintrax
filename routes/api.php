@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Api\V1\BudgetController;
 use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\LoanController;
 use App\Http\Controllers\Api\V1\LoanExtensionController;
 use App\Http\Controllers\Api\V1\LoanPaymentController;
@@ -46,6 +47,6 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('loans/{loan}/payments', LoanPaymentController::class)->name('loans.payments.store');
         Route::post('loans/{loan}/extensions', LoanExtensionController::class)->name('loans.extensions.store');
         Route::apiResource('budgets', BudgetController::class);
+        Route::get('dashboard', DashboardController::class)->name('dashboard');
     });
-    // Resource routes added in Task 12.
 });
