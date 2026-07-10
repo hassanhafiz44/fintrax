@@ -13,7 +13,7 @@ class SaveLoan
      * `remaining` to preserve payments already made. LoanObserver handles
      * the disbursement balance side-effects.
      *
-     * @param  array{contact_name: string, direction: string, amount: string|float, loaned_at: string, due_date?: string|null, note?: string|null, account_id?: int|string|null}  $data
+     * @param  array<string, mixed>  $data  Validated payload: contact_name, direction, amount, loaned_at, due_date?, note?, account_id?
      */
     public function handle(User $user, array $data, ?Loan $existing = null): Loan
     {
@@ -31,8 +31,8 @@ class SaveLoan
                 'account_id' => $accountId,
             ]);
 
-            $alreadyPaid = $existing->amount - $existing->remaining;
-            $existing->update(['remaining' => max(0, $data['amount'] - $alreadyPaid)]);
+            $alreadyPaid = (float) $existing->amount - (float) $existing->remaining;
+            $existing->update(['remaining' => max(0, (float) $data['amount'] - $alreadyPaid)]);
 
             return $existing->refresh();
         }

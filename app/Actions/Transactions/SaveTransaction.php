@@ -14,7 +14,7 @@ class SaveTransaction
      * side-effects. Runs in one DB transaction: a mid-sequence failure must
      * never leave account balances drifted.
      *
-     * @param  array{type: string, amount: string|float, account_id: int|string, to_account_id?: int|string|null, category_id?: int|string|null, note?: string|null, transacted_at: string}  $data
+     * @param  array<string, mixed>  $data  Validated payload: type, amount, account_id, to_account_id?, category_id?, note?, transacted_at
      */
     public function handle(User $user, array $data, ?Transaction $existing = null): Transaction
     {

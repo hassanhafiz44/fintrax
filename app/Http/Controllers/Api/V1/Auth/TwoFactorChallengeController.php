@@ -49,15 +49,21 @@ class TwoFactorChallengeController extends Controller
             );
         }
 
+        $recoveryCode = $validated['recovery_code'] ?? null;
+
+        if ($recoveryCode === null) {
+            return false;
+        }
+
         $codes = json_decode(decrypt($user->two_factor_recovery_codes), true) ?? [];
 
-        if (! in_array($validated['recovery_code'], $codes, true)) {
+        if (! in_array($recoveryCode, $codes, true)) {
             return false;
         }
 
         $user->forceFill([
             'two_factor_recovery_codes' => encrypt(json_encode(
-                array_values(array_diff($codes, [$validated['recovery_code']])),
+                array_values(array_diff($codes, [$recoveryCode])),
             )),
         ])->save();
 
