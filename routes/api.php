@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\LoanController;
+use App\Http\Controllers\Api\V1\LoanExtensionController;
+use App\Http\Controllers\Api\V1\LoanPaymentController;
 use App\Http\Controllers\Api\V1\TransactionController;
 use App\Http\Middleware\EnsureApiEmailVerified;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +42,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::apiResource('categories', CategoryController::class)->except(['show']);
         Route::apiResource('transactions', TransactionController::class);
         Route::apiResource('loans', LoanController::class);
+        Route::post('loans/{loan}/payments', LoanPaymentController::class)->name('loans.payments.store');
+        Route::post('loans/{loan}/extensions', LoanExtensionController::class)->name('loans.extensions.store');
     });
-    // Resource routes added in Tasks 10-12.
+    // Resource routes added in Tasks 11-12.
 });

@@ -1,11 +1,12 @@
 <?php
 
+use App\Actions\Loans\ExtendLoanDueDate;
+use App\Actions\Loans\RecordLoanPayment;
 use App\Actions\Loans\SaveLoan;
 use App\Models\Account;
 use App\Models\LoanDateExtension;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
@@ -144,14 +145,12 @@ new class extends Component {
             $this->authorize('update', auth()->user()->accounts()->findOrFail($validated['payment_account_id']));
         }
 
-        DB::transaction(function () use ($loan, $validated): void {
-            $loan->payments()->create([
-                'amount' => $validated['payment_amount'],
-                'note' => $validated['payment_note'],
-                'paid_at' => $validated['payment_paid_at'],
-                'account_id' => $validated['payment_account_id'] ?: null,
-            ]);
-        });
+        app(RecordLoanPayment::class)->handle($loan, [
+            'amount' => $validated['payment_amount'],
+            'note' => $validated['payment_note'],
+            'paid_at' => $validated['payment_paid_at'],
+            'account_id' => $validated['payment_account_id'],
+        ]);
 
         $this->showPaymentModal = false;
         $this->dispatch('loan-payment-saved');
@@ -189,15 +188,7 @@ new class extends Component {
             'extend_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        DB::transaction(function () use ($loan, $validated): void {
-            $loan->dateExtensions()->create([
-                'previous_due_date' => $loan->due_date,
-                'new_due_date' => $validated['new_due_date'],
-                'reason' => $validated['extend_reason'],
-            ]);
-
-            $loan->update(['due_date' => $validated['new_due_date']]);
-        });
+        app(ExtendLoanDueDate::class)->handle($loan, $validated['new_due_date'], $validated['extend_reason']);
 
         $this->showExtendModal = false;
         $this->dispatch('loan-saved');
