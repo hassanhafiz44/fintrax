@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Middleware\EnsureApiEmailVerified;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
     Route::middleware(['auth:sanctum', 'ability:access-api', EnsureApiEmailVerified::class])->group(function () {
         Route::apiResource('accounts', AccountController::class);
+        Route::apiResource('categories', CategoryController::class)->except(['show']);
     });
-    // Resource routes added in Tasks 7-12.
+    // Resource routes added in Tasks 8-12.
 });
