@@ -45,7 +45,7 @@ class DashboardController extends Controller
                 'budget_alerts' => BudgetResource::collection($budgetAlerts),
                 'recent_transactions' => TransactionResource::collection(
                     $user->transactions()
-                        ->with(['category', 'account'])
+                        ->with(['category', 'account', 'toAccount'])
                         ->orderByDesc('transacted_at')
                         ->limit(10)
                         ->get(),

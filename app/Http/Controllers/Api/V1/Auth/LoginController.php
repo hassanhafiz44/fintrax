@@ -30,6 +30,8 @@ class LoginController extends Controller
         }
 
         if ($user->two_factor_secret && $user->two_factor_confirmed_at) {
+            $user->tokens()->where('name', '2fa-challenge')->delete();
+
             return response()->json([
                 'two_factor' => true,
                 'challenge_token' => $user->createToken(

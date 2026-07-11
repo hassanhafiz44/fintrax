@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class AccountController extends Controller
 {
@@ -40,11 +41,20 @@ class AccountController extends Controller
         $account = $request->user()->accounts()->findOrFail($id);
         $this->authorize('update', $account);
 
-        if ($request->boolean('is_default')) {
-            $request->user()->accounts()->update(['is_default' => false]);
-        }
+        DB::transaction(function () use ($request, $account): void {
+            // `is_default` is only ever *promoted* through this endpoint: passing
+            // it true clears the flag on every other account and sets this one.
+            // We never write a false through, so a client can't unset the last
+            // default and leave the user with zero default accounts.
+            $data = $request->safe()->except('is_default');
 
-        $account->update($request->validated());
+            if ($request->boolean('is_default')) {
+                $request->user()->accounts()->update(['is_default' => false]);
+                $data['is_default'] = true;
+            }
+
+            $account->update($data);
+        });
 
         return AccountResource::make($account->refresh());
     }

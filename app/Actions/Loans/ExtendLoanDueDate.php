@@ -8,6 +8,14 @@ use Illuminate\Support\Facades\DB;
 
 class ExtendLoanDueDate
 {
+    /**
+     * Extend a loan's due date, recording the change history. Wrapped in a
+     * transaction so the extension record and the loan update commit together.
+     *
+     * @param  Loan  $loan  The loan whose due date is being extended
+     * @param  string  $newDueDate  The new due date (Y-m-d)
+     * @param  string|null  $reason  Optional reason for the extension
+     */
     public function handle(Loan $loan, string $newDueDate, ?string $reason = null): LoanDateExtension
     {
         return DB::transaction(function () use ($loan, $newDueDate, $reason): LoanDateExtension {

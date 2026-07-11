@@ -8,10 +8,11 @@ use App\Models\User;
 class SaveLoan
 {
     /**
-     * Create or update a loan. On update, replicates the existing web
-     * behavior exactly: apply the field changes first, then re-anchor
-     * `remaining` to preserve payments already made. LoanObserver handles
-     * the disbursement balance side-effects.
+     * Create or update a loan. On update, preserves payments already made:
+     * the amount paid so far is derived from the *original* amount minus the
+     * original remaining, then `remaining` is recomputed as the new amount
+     * minus that already-paid total. LoanObserver handles the disbursement
+     * balance side-effects.
      *
      * @param  array<string, mixed>  $data  Validated payload: contact_name, direction, amount, loaned_at, due_date?, note?, account_id?
      */
@@ -21,6 +22,8 @@ class SaveLoan
         $accountId = ($data['account_id'] ?? null) ?: null;
 
         if ($existing) {
+            $alreadyPaid = (float) $existing->amount - (float) $existing->remaining;
+
             $existing->update([
                 'contact_name' => $data['contact_name'],
                 'direction' => $data['direction'],
@@ -29,10 +32,8 @@ class SaveLoan
                 'due_date' => $dueDate,
                 'note' => $data['note'] ?? null,
                 'account_id' => $accountId,
+                'remaining' => max(0, (float) $data['amount'] - $alreadyPaid),
             ]);
-
-            $alreadyPaid = (float) $existing->amount - (float) $existing->remaining;
-            $existing->update(['remaining' => max(0, (float) $data['amount'] - $alreadyPaid)]);
 
             return $existing->refresh();
         }

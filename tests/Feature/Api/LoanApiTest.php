@@ -96,9 +96,9 @@ test('editing amount preserves the web remaining recalculation', function () {
         'loaned_at' => '2026-07-01',
     ])->assertOk();
 
-    // Mirrors existing Livewire behavior: recalculation anchors to the stored
-    // remaining after the amount update (amountNew - (amountNew - remainingOld)).
-    expect((string) $loan->fresh()->remaining)->toBe('600.00');
+    // Payments already made are preserved: alreadyPaid = oldAmount - oldRemaining
+    // (1000 - 600 = 400), so new remaining = newAmount - alreadyPaid (1200 - 400).
+    expect((string) $loan->fresh()->remaining)->toBe('800.00');
 });
 
 test('cannot touch other users loans', function () {

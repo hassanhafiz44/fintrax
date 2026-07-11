@@ -16,6 +16,8 @@ class LoanPaymentController extends Controller
         $loanModel = $request->user()->loans()->findOrFail($loan);
         $this->authorize('update', $loanModel);
 
+        abort_if($loanModel->status !== 'active', 403);
+
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01', 'max:'.$loanModel->remaining],
             'note' => ['nullable', 'string', 'max:255'],

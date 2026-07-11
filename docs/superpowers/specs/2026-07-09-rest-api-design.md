@@ -17,7 +17,7 @@
 
 ## Architecture
 
-```
+```text
 routes/api.php                        /api/v1 group, throttling + auth:sanctum
 app/Http/Controllers/Api/V1/          thin controllers: Auth*, Account, Category,
                                       Transaction, Loan, LoanPayment,

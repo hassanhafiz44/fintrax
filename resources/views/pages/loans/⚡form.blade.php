@@ -93,7 +93,7 @@ new class extends Component {
             'direction' => ['required', 'in:lent,borrowed'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'loaned_at' => ['required', 'date', 'before_or_equal:today'],
-            'due_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', 'after:loaned_at'],
             'note' => ['nullable', 'string', 'max:255'],
             'account_id' => ['nullable', Rule::exists('accounts', 'id')->where('user_id', auth()->id())],
         ]);

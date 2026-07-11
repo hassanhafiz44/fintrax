@@ -53,6 +53,7 @@ new #[Title('Accounts')] class extends Component {
         try {
             app(DeleteAccount::class)->handle($account);
         } catch (AccountHasTransactionsException) {
+            $this->deletingId = 0;
             $this->confirmingDelete = false;
 
             Flux::toast(

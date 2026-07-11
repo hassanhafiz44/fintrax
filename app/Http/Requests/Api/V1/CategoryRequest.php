@@ -15,7 +15,7 @@ class CategoryRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', 'in:income,expense'],
             'icon' => ['nullable', 'string', 'max:255'],
-            'color' => ['required', 'string', 'max:7'],
+            'color' => ['required', 'string', 'max:7', 'regex:/^#[0-9A-Fa-f]{6}$/'],
         ];
     }
 }
