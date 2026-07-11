@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Accounts\DeleteAccount;
+use App\Exceptions\AccountHasTransactionsException;
 use App\Models\Account;
 use Flux\Flux;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -48,7 +50,10 @@ new #[Title('Accounts')] class extends Component {
 
         $this->authorize('delete', $account);
 
-        if ($account->hasTransactions()) {
+        try {
+            app(DeleteAccount::class)->handle($account);
+        } catch (AccountHasTransactionsException) {
+            $this->deletingId = 0;
             $this->confirmingDelete = false;
 
             Flux::toast(
@@ -58,8 +63,6 @@ new #[Title('Accounts')] class extends Component {
 
             return;
         }
-
-        $account->delete();
 
         $this->deletingId = 0;
         $this->confirmingDelete = false;

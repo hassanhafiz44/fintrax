@@ -1,10 +1,12 @@
 <?php
 
+use App\Actions\Loans\ExtendLoanDueDate;
+use App\Actions\Loans\RecordLoanPayment;
+use App\Actions\Loans\SaveLoan;
 use App\Models\Account;
 use App\Models\LoanDateExtension;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
@@ -91,7 +93,7 @@ new class extends Component {
             'direction' => ['required', 'in:lent,borrowed'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'loaned_at' => ['required', 'date', 'before_or_equal:today'],
-            'due_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', 'after:loaned_at'],
             'note' => ['nullable', 'string', 'max:255'],
             'account_id' => ['nullable', Rule::exists('accounts', 'id')->where('user_id', auth()->id())],
         ]);
@@ -100,32 +102,14 @@ new class extends Component {
             $this->authorize('update', auth()->user()->accounts()->findOrFail($validated['account_id']));
         }
 
+        $existing = null;
+
         if ($this->loanId) {
-            $loan = auth()->user()->loans()->findOrFail($this->loanId);
-            $this->authorize('update', $loan);
-
-            $loan->update([
-                'contact_name' => $validated['contact_name'],
-                'direction' => $validated['direction'],
-                'amount' => $validated['amount'],
-                'loaned_at' => $validated['loaned_at'],
-                'due_date' => $validated['due_date'] ?: null,
-                'note' => $validated['note'],
-                'account_id' => $validated['account_id'] ?: null,
-            ]);
-
-            // Keep remaining in sync with a manually-edited amount, preserving payments already made.
-            $alreadyPaid = $loan->amount - $loan->remaining;
-            $loan->update(['remaining' => max(0, $validated['amount'] - $alreadyPaid)]);
-        } else {
-            auth()->user()->loans()->create([
-                ...$validated,
-                'due_date' => $validated['due_date'] ?: null,
-                'account_id' => $validated['account_id'] ?: null,
-                'remaining' => $validated['amount'],
-                'status' => 'active',
-            ]);
+            $existing = auth()->user()->loans()->findOrFail($this->loanId);
+            $this->authorize('update', $existing);
         }
+
+        app(SaveLoan::class)->handle(auth()->user(), $validated, $existing);
 
         $this->showLoanModal = false;
         $this->dispatch('loan-saved');
@@ -161,14 +145,12 @@ new class extends Component {
             $this->authorize('update', auth()->user()->accounts()->findOrFail($validated['payment_account_id']));
         }
 
-        DB::transaction(function () use ($loan, $validated): void {
-            $loan->payments()->create([
-                'amount' => $validated['payment_amount'],
-                'note' => $validated['payment_note'],
-                'paid_at' => $validated['payment_paid_at'],
-                'account_id' => $validated['payment_account_id'] ?: null,
-            ]);
-        });
+        app(RecordLoanPayment::class)->handle($loan, [
+            'amount' => $validated['payment_amount'],
+            'note' => $validated['payment_note'],
+            'paid_at' => $validated['payment_paid_at'],
+            'account_id' => $validated['payment_account_id'],
+        ]);
 
         $this->showPaymentModal = false;
         $this->dispatch('loan-payment-saved');
@@ -206,15 +188,7 @@ new class extends Component {
             'extend_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        DB::transaction(function () use ($loan, $validated): void {
-            $loan->dateExtensions()->create([
-                'previous_due_date' => $loan->due_date,
-                'new_due_date' => $validated['new_due_date'],
-                'reason' => $validated['extend_reason'],
-            ]);
-
-            $loan->update(['due_date' => $validated['new_due_date']]);
-        });
+        app(ExtendLoanDueDate::class)->handle($loan, $validated['new_due_date'], $validated['extend_reason']);
 
         $this->showExtendModal = false;
         $this->dispatch('loan-saved');
